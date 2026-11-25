@@ -1,0 +1,28 @@
+
+
+1. Routing Next.js (đã đổi sẵn tên file để chạy được)
+- Đặt tên app/themsuaxoa.tsx và app/products/api.tsx là sai quy ước Next.js App Router nên vào / và /products đều bị 404. File route bắt buộc phải là page.tsx (app/page.tsx và app/products/page.tsx).
+- Chú ý đặt tên file tiếng Anh cho rõ nghĩa, file giao diện không đặt tên là api.tsx.
+- Bài 1 chưa có link chuyển sang Bài 2 (/products), nhớ bổ sung thêm để đi lại được giữa 2 trang.
+
+2. Xử lý API và State
+- Toàn bộ chỗ gọi fetch đang thiếu try/catch và không kiểm tra res.ok. Khi mất mạng hoặc API lỗi là bị treo ở "Đang tải" hoặc crash trang. Cần bọc try/catch/finally đầy đủ và hiện thông báo lỗi kèm nút thử lại.
+- Sau khi await fetch đang dùng setTodos([...todos]) và setProducts([...products]), thao tác nhanh dễ bị ghi đè dữ liệu cũ. Đổi hết sang dạng setTodos(prev => ...) giống chỗ setCart đã viết.
+- Khóa nút (loading/disabled) khi đang gửi request để tránh bấm liên tục bị gửi trùng.
+- Dùng thêm AbortController trong useEffect để hủy request khi unmount.
+
+3. Logic và Validate dữ liệu
+- Form nhập todo chưa .trim() trước khi gửi lên API và lưu vào state.
+- Form thêm sản phẩm đang cho nhập giá âm hoặc bằng 0. Cần chặn giá <= 0, thêm min="0" cho input và format giá sản phẩm đồng bộ 2 chữ số thập phân (.toFixed(2)) như giỏ hàng.
+- Bài 1: nút Hủy lúc sửa chưa xóa editingText; phần sửa nên bọc bằng thẻ <form> để nhấn Enter lưu được luôn; nút Xóa nên có bước xác nhận trước khi xóa.
+- Bài 2: giỏ hàng mới chỉ thêm được, cần làm thêm tăng/giảm số lượng và xóa sản phẩm khỏi giỏ. Banner thông báo thêm thành công hiện mãi không tắt, cho tự ẩn sau vài giây hoặc thêm nút đóng.
+- Nên bỏ các số cứng <= 254 và <= 194, thay bằng cờ isLocal trên item cho rõ ràng, đồng thời không gửi nhầm id: 1 lên /carts/add với sản phẩm mới tạo.
+
+4. Tổ chức code, Giao diện và Git
+- URL https://dummyjson.com bị lặp lại nhiều nơi, nên đưa vào biến môi trường (.env) và tách hàm gọi API ra thư mục services/, tách bớt component con (TodoItem, ProductCard, Cart...) cho gọn.
+- Bổ sung đủ trạng thái giao diện: đang tải, danh sách trống (xóa hết todo hiện đang trắng trơn), báo lỗi.
+- Bọc checkbox và nội dung todo trong thẻ <label> để bấm vào chữ cũng tick được; thêm break-words để nội dung dài không tràn khung.
+- Sửa lại title và lang="vi" trong app/layout.tsx, bỏ dòng font-family Arial trong globals.css (đang đè mất font Geist), và đổi <img> sang next/image (cấu hình remotePatterns trong next.config.ts) để hết warning lint.
+- Đang có song song cả package-lock.json và yarn.lock, xóa yarn.lock đi để dùng thống nhất npm. Cập nhật lại README và viết commit message rõ nghĩa hơn.
+
+Sửa xong nhớ chạy lại npx tsc --noEmit, npm run lint và npm run build đảm bảo 0 lỗi, 0 warning trước khi nộp lại nhé.

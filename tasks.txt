@@ -1,0 +1,76 @@
+Task bổ sung - Bài tập DummyJSON (Next.js App Router)
+
+Sau khi sửa xong các mục trong file review.txt, em làm tiếp các task dưới đây theo thứ tự từ 1 đến 5. Lưu ý vẫn áp dụng đầy đủ chuẩn xử lý lỗi API (try/catch, check res.ok), đủ trạng thái loading/empty/error và tách component rõ ràng.
+
+1. Nâng cấp Bài 1 - Lọc và thống kê Todo (/)
+- Thêm bộ lọc theo trạng thái: Tất cả / Chưa làm / Đã xong.
+- Thêm ô tìm kiếm nhanh theo nội dung công việc.
+- Hiển thị bộ đếm số việc đã hoàn thành trên tổng số việc (ví dụ: 2/5 đã xong).
+
+2. Tìm kiếm, lọc danh mục và phân trang ở Bài 2 (/products)
+- Thêm ô tìm kiếm sản phẩm gọi GET /products/search?q=... và dùng debounce (khoảng 400ms) để không gọi API liên tục mỗi lần gõ phím.
+- Thêm bộ lọc danh mục sản phẩm: lấy danh sách từ GET /products/category-list và lọc qua GET /products/category/{slug}.
+- Thêm phân trang (Trang trước / Trang sau, hiển thị trang hiện tại) bằng tham số limit và skip.
+- Đồng bộ bộ lọc lên URL query (ví dụ: /products?q=phone&page=2) để khi F5 vẫn giữ nguyên kết quả.
+
+3. Trang chi tiết sản phẩm - Dynamic Route (/products/[id])
+- Bấm vào thẻ sản phẩm ở danh sách sẽ mở trang /products/[id].
+- Gọi GET /products/{id} để hiển thị đầy đủ thông tin: hình ảnh, mô tả, giá, tồn kho, đánh giá và nút thêm vào giỏ hàng.
+- Phần lấy dữ liệu ban đầu ưu tiên dùng Server Component của Next.js thay vì fetch trong useEffect.
+- Xử lý trang 404 (not-found.tsx) khi truy cập vào ID không tồn tại.
+
+4. Header chung và đồng bộ Giỏ hàng toàn app
+- Tạo thanh Navbar dùng chung trong app/layout.tsx để chuyển nhanh giữa các trang (Todo, Sản phẩm, Hồ sơ) kèm icon giỏ hàng hiển thị tổng số lượng.
+- Dùng React Context để quản lý giỏ hàng xuyên trang (thêm từ trang danh sách hay trang chi tiết đều cập nhật chung một giỏ).
+- Lưu giỏ hàng vào localStorage để tải lại trang không bị mất (nhớ xử lý đúng để tránh lỗi Hydration Mismatch).
+
+5. Bài 3 (Nâng cao) - Đăng nhập và trang cá nhân (/login, /profile)
+- Tạo trang /login gọi POST /auth/login (dùng tài khoản mẫu của DummyJSON, ví dụ: emilys / emilyspass).
+- Validate form đăng nhập, báo lỗi rõ ràng khi bỏ trống hoặc sai tài khoản/mật khẩu.
+- Đăng nhập xong thì lưu phiên đăng nhập và gọi GET /auth/me để hiển thị thông tin người dùng tại trang /profile cùng nút Đăng xuất.
+- Chưa đăng nhập mà vào thẳng /profile thì tự chuyển hướng về /login.
+
+Danh sách Public API có sẵn để dùng (DummyJSON)
+Tài liệu chính thức: https://dummyjson.com/docs
+Base URL (đưa vào .env): https://dummyjson.com
+
+- Todo:
+  + Lấy danh sách (có phân trang): GET https://dummyjson.com/todos?limit=10&skip=0
+  + Thêm mới: POST https://dummyjson.com/todos/add
+  + Cập nhật: PUT https://dummyjson.com/todos/{id}
+  + Xóa: DELETE https://dummyjson.com/todos/{id}
+
+- Sản phẩm (Products):
+  + Lấy danh sách (có phân trang): GET https://dummyjson.com/products?limit=10&skip=0
+  + Chi tiết 1 sản phẩm: GET https://dummyjson.com/products/{id}
+  + Tìm kiếm: GET https://dummyjson.com/products/search?q=phone&limit=10&skip=0
+  + Danh sách danh mục (slug): GET https://dummyjson.com/products/category-list
+  + Danh sách danh mục (object { slug, name, url }): GET https://dummyjson.com/products/categories
+  + Lọc theo danh mục: GET https://dummyjson.com/products/category/{slug}?limit=10&skip=0
+  + Thêm mới: POST https://dummyjson.com/products/add
+  + Cập nhật / Xóa: PUT / DELETE https://dummyjson.com/products/{id}
+
+- Giỏ hàng (Carts):
+  + Lấy giỏ hàng theo user: GET https://dummyjson.com/carts/user/{userId}
+  + Thêm giỏ hàng: POST https://dummyjson.com/carts/add
+  + Cập nhật / Xóa giỏ hàng: PUT / DELETE https://dummyjson.com/carts/{id}
+
+- Đăng nhập & Tài khoản (Auth):
+  + Đăng nhập: POST https://dummyjson.com/auth/login
+    Body mẫu: { "username": "emilys", "password": "emilyspass", "expiresInMins": 30 }
+    Kết quả trả về có accessToken và refreshToken.
+  + Lấy thông tin user đang đăng nhập: GET https://dummyjson.com/auth/me
+    Header: Authorization: Bearer <accessToken>
+  + Làm mới token: POST https://dummyjson.com/auth/refresh
+    Body: { "refreshToken": "<refreshToken>", "expiresInMins": 30 }
+  + Xem thêm tài khoản test khác: GET https://dummyjson.com/users
+
+(Tham khảo thêm nếu muốn luyện thêm Public API miễn phí khác không cần key:
+- JSONPlaceholder (Posts/Comments/Users): https://jsonplaceholder.typicode.com
+- Fake Store API (Shop/Cart/Auth): https://fakestoreapi.com/docs
+- Platzi Fake Store API (Shop có CRUD thật): https://fakeapi.platzi.com)
+
+Yêu cầu chung khi nộp bài:
+- Chia commit rõ ràng theo từng task.
+- Không hardcode URL API, cấu hình qua biến môi trường (.env).
+- Chạy npx tsc --noEmit, npm run lint và npm run build đều pass (0 lỗi, 0 warning) trước khi gửi lại nhé.
