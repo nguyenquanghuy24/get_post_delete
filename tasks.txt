@@ -68,7 +68,7 @@ Base URL (đưa vào .env): https://dummyjson.com
 (Tham khảo thêm nếu muốn luyện thêm Public API miễn phí khác không cần key:
 - JSONPlaceholder (Posts/Comments/Users): https://jsonplaceholder.typicode.com
 - Fake Store API (Shop/Cart/Auth): https://fakestoreapi.com/docs
-- Platzi Fake Store API (Shop có CRUD thật): https://fakeapi.platzi.com)
+- ReqRes (Auth demo/Users): https://reqres.in/docs)
 
 Yêu cầu chung khi nộp bài:
 - Chia commit rõ ràng theo từng task.
