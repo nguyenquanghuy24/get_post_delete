@@ -1,0 +1,69 @@
+Task đợt 2 - Sửa lỗi tồn đọng & Nâng cấp Auth chuyên sâu (Đăng ký / Đăng nhập / Refresh Token)
+
+xử lý các lỗi tinh tế còn sót và nâng cấp luồng Auth lên chuẩn thực tế (có cả Đăng ký, không lưu token ở localStorage nữa).
+
+Thư viện gợi ý cài thêm cho đợt này:
+npm install react-hook-form zod @hookform/resolvers sonner jose
+
+--------------------------------------------------
+
+1. Sửa các lỗi nhỏ còn sót từ đợt 1
+- Hydration ở Giỏ hàng (components/Cart.tsx): guard hydration giống cách em đã làm ở Navbar để F5 ở /products không bị lệch SSR/Client khi giỏ đã có sản phẩm.
+- Lỗi nút Back ở /products (app/products/page.tsx): đồng bộ lại state khi searchParams thay đổi để bấm Back/Forward trình duyệt không bị ghi đè URL ngược về trang cũ.
+- Sản phẩm tạo mới ở client (isLocal: true): không bọc Link sang /products/[id] vì click vào sẽ bị 404.
+- Trang chi tiết sản phẩm (/products/[id]): hiển thị thêm gallery ảnh từ product.images (không chỉ 1 ảnh thumbnail).
+- Dọn cleanup & bug nhỏ:
+  + Clear timeout trong AddToCartButton.tsx khi unmount hoặc click liên tiếp.
+  + Trong khối finally của các useEffect fetch dữ liệu, kiểm tra if (!controller.signal.aborted) trước khi setLoading(false).
+  + Ở /profile, gọi lại setLoading(true) khi bấm nút Thử lại.
+  + Xóa hẳn file yarn.lock khỏi Git (git rm yarn.lock).
+  + Thay banner notice tự viết bằng toast của sonner. Nếu dùng HeroUI thì dùng đồng bộ cho các nút/input, còn không thì gỡ bớt để tránh thừa gói.
+
+2. Chuẩn hóa Form bằng React Hook Form + Zod
+- Áp dụng react-hook-form + zod cho các form: Đăng ký, Đăng nhập, Thêm sản phẩm.
+- Hiển thị lỗi validate rõ ràng ngay dưới từng ô input (không return im lặng khi nhập sai như form thêm sản phẩm hiện tại).
+- Ở form Đăng nhập: không dùng .trim() cho mật khẩu; phân biệt rõ lỗi sai tài khoản (400/401) với lỗi mạng/server (500); thêm style disabled:opacity-50 disabled:cursor-not-allowed cho nút submit.
+
+3. Làm đầy đủ luồng Đăng ký (/register) & Chuyển Auth sang Next.js Route Handlers (HttpOnly Cookie)
+Lưu ý: DummyJSON không có API đăng ký lưu tài khoản thật, nên đợt này em tự viết tầng Auth bằng Next.js Route Handlers (app/api/auth/*) để nắm trọn luồng thực tế:
+
+- Tạo trang /register gồm: Họ tên, Username, Email, Mật khẩu (tối thiểu 6 ký tự), Nhập lại mật khẩu (phải khớp), kèm link chuyển qua lại giữa /login và /register.
+- Viết các API Route nội bộ trong chính Next.js (thư mục app/api/auth/, khi chạy local sẽ có URL đầy đủ dạng http://localhost:3000/api/auth/...):
+  + POST /api/auth/register (file: app/api/auth/register/route.ts):
+    * Request Body: { "fullName": "Nguyen Van A", "username": "nguyenvana", "email": "a@example.com", "password": "secret123" }
+    * Xử lý: validate lại phía server, kiểm tra trùng username/email (trùng trả 409), hash mật khẩu bằng crypto.scrypt (có sẵn của Node.js, tuyệt đối không lưu mật khẩu trần), lưu vào file JSON cục bộ (ví dụ data/users.json, nhớ thêm vào .gitignore).
+    * Response thành công (201): { "user": { "id": "...", "fullName": "...", "username": "...", "email": "..." } } (không trả trường password).
+    * Response lỗi: 400 (dữ liệu không hợp lệ), 409 (username hoặc email đã tồn tại).
+  + POST /api/auth/login (file: app/api/auth/login/route.ts):
+    * Request Body: { "username": "...", "password": "..." }
+    * Xử lý: kiểm tra tài khoản (hỗ trợ tài khoản mới đăng ký, có thể fallback sang tài khoản test DummyJSON). Đúng thì ký accessToken (15 phút) và refreshToken (7 ngày) bằng jose, lưu vào Cookie với cờ HttpOnly, SameSite=Lax, Path=/ (bỏ lưu token ở localStorage).
+    * Response thành công (200): { "user": { "id": "...", "fullName": "...", "username": "...", "email": "..." } }. Lỗi sai thông tin trả 401.
+  + GET /api/auth/me (file: app/api/auth/me/route.ts):
+    * Đọc cookie accessToken, verify và trả về thông tin user (200) hoặc 401 nếu hết hạn / chưa đăng nhập.
+  + POST /api/auth/refresh (file: app/api/auth/refresh/route.ts):
+    * Đọc cookie refreshToken, verify và cấp lại accessToken mới vào cookie (200) hoặc 401 nếu refreshToken hết hạn.
+  + POST /api/auth/logout (file: app/api/auth/logout/route.ts):
+    * Xóa sạch cả 2 cookie accessToken & refreshToken (trả 200).
+
+Tham khảo Public API bên ngoài (đã kiểm tra hoạt động, lưu ý các sandbox public này chỉ mô phỏng chứ không lưu DB thật — nên làm chính bằng Next.js Route Handlers ở trên để đăng ký xong đăng nhập được thật):
+* DummyJSON (https://dummyjson.com/docs/users):
+  - Tạo user giả lập (201): POST https://dummyjson.com/users/add
+    Body: { "firstName": "Nguyen", "lastName": "A", "username": "nguyena", "email": "a@mail.com", "password": "changeme" }
+* ReqRes (https://reqres.in/docs):
+  - Đăng ký mẫu (200): POST https://reqres.in/api/register
+    Body mẫu: { "email": "eve.holt@reqres.in", "password": "pistol" }
+    Response: { "id": 4, "token": "..." }
+
+4. Cơ chế Tự động Refresh Token & Bảo vệ Route chuẩn Server
+- Viết hàm authRequest trong services/api.ts: khi gọi API bảo mật bị trả về 401, tự động gọi POST /api/auth/refresh để lấy phiên mới rồi tự chạy lại request vừa lỗi.
+- Xử lý chống gọi trùng (concurrency lock): nếu cùng lúc 2-3 API bị 401, chỉ gọi /api/auth/refresh đúng 1 lần duy nhất (dùng chung 1 promise), các request kia chờ xong rồi chạy lại. Chỉ khi refresh cũng thất bại mới chuyển về /login.
+- Bảo vệ trang /profile ngay từ Server (Server Component hoặc middleware kiểm tra cookie) để redirect về /login trước khi gửi HTML — khắc phục lỗi nháy giao diện như cách check trong useEffect.
+- Thêm guard ngược: đã đăng nhập mà vào /login hoặc /register thì tự chuyển sang /profile.
+- Hỗ trợ callbackUrl (ví dụ /login?next=/profile) để đăng nhập xong quay lại đúng trang định vào; nhớ validate chỉ cho phép đường dẫn nội bộ bắt đầu bằng "/" và không bắt đầu bằng "//" để tránh lỗ hổng Open Redirect.
+
+5. Đồng bộ trạng thái Auth toàn ứng dụng
+- Cập nhật Navbar:
+  + Chưa đăng nhập: hiện nút Đăng nhập và Đăng ký.
+  + Đã đăng nhập: hiện tên user, link Trang cá nhân (/profile) và nút Đăng xuất.
+- Khi bấm Đăng xuất: gọi POST /api/auth/logout, xóa state user và reset/tách giỏ hàng theo user (tránh việc tài khoản khác đăng nhập lại vẫn thấy giỏ hàng của người cũ).
+- Dùng userId thật của người dùng đang đăng nhập khi gọi các API Todo/Cart thay vì hardcode userId: 1.
