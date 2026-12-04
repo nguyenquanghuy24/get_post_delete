@@ -28,7 +28,7 @@ async function writeUsers(users: StoredUser[]) {
   await writeFile(usersPath, JSON.stringify(users, null, 2), "utf8");
 }
 
-export function toPublicUser(user: StoredUser): PublicUser {
+export function toPublicUser(user: PublicUser | StoredUser): PublicUser {
   return { id: user.id, fullName: user.fullName, username: user.username, email: user.email };
 }
 
@@ -55,12 +55,26 @@ export async function signAuthToken(user: PublicUser, type: "access" | "refresh"
   return new SignJWT({ type, user }).setProtectedHeader({ alg: "HS256" }).setSubject(String(user.id)).setIssuedAt().setExpirationTime(type === "access" ? "15m" : "7d").sign(secret);
 }
 
-export async function verifyAuthToken(token: string, type: "access" | "refresh") {
+function isPublicUser(value: unknown): value is PublicUser {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.id === "number" &&
+    typeof candidate.fullName === "string" &&
+    typeof candidate.username === "string" &&
+    typeof candidate.email === "string"
+  );
+}
+
+export async function verifyAuthToken(token: string, type: "access" | "refresh"): Promise<PublicUser> {
   const { payload } = await jwtVerify(token, secret);
   if (payload.type !== type || typeof payload.sub !== "string") throw new Error("Invalid token");
   const user = await findUserById(Number(payload.sub));
-  if (!user) throw new Error("User not found");
-  return user;
+  if (user) return toPublicUser(user);
+  if (isPublicUser(payload.user) && String(payload.user.id) === payload.sub) {
+    return toPublicUser(payload.user);
+  }
+  throw new Error("User not found");
 }
 
 export function dummyUserToPublicUser(data: { id: number; username: string; email: string; firstName: string; lastName: string }): PublicUser {

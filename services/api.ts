@@ -12,10 +12,11 @@ export class ApiError extends Error {
 }
 
 export async function apiRequest<T>(path: string, options?: RequestInit): Promise<T> {
-  const url = path.startsWith("/api/") ? path : `${API_BASE_URL}${path}`;
+  const isInternalApi = path.startsWith("/api/");
+  const url = isInternalApi ? path : `${API_BASE_URL}${path}`;
   const response = await fetch(url, {
+    ...(isInternalApi ? { credentials: "include" } : {}),
     ...options,
-    credentials: "include",
   });
 
   if (!response.ok) {
@@ -29,7 +30,7 @@ let refreshPromise: Promise<boolean> | null = null;
 
 async function refreshSession() {
   if (!refreshPromise) {
-    refreshPromise = fetch("/api/auth/refresh", { method: "GET", credentials: "include" })
+    refreshPromise = fetch("/api/auth/refresh", { method: "POST", credentials: "include" })
       .then((response) => response.ok)
       .catch(() => false)
       .finally(() => { refreshPromise = null; });
