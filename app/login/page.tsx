@@ -1,117 +1,58 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiRequest } from "@/services/api";
-import { useAuthStore } from "@/stores/auth-store";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { ApiError, apiRequest } from "@/services/api";
+import { useAuthStore, type AuthUser } from "@/stores/auth-store";
+import { useCartStore } from "@/stores/cart-store";
 
-interface LoginResponse {
-  accessToken: string;
-  refreshToken: string;
+const schema = z.object({ username: z.string().trim().min(1, "Vui lòng nhập tên đăng nhập."), password: z.string().min(1, "Vui lòng nhập mật khẩu.") });
+type LoginValues = z.infer<typeof schema>;
+
+function safeNext() {
+  const value = new URLSearchParams(window.location.search).get("next");
+  return value && value.startsWith("/") && !value.startsWith("//") ? value : "/profile";
 }
 
 export default function LoginPage() {
   const router = useRouter();
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const setTokens = useAuthStore((state) => state.setTokens);
+  const user = useAuthStore((state) => state.user);
+  const setUser = useAuthStore((state) => state.setUser);
+  const hydrateForUser = useCartStore((state) => state.hydrateForUser);
+  const [serverError, setServerError] = useState("");
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginValues>({ resolver: zodResolver(schema) });
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError("");
+  useEffect(() => { if (user) router.replace(safeNext()); }, [router, user]);
 
-    const normalizedUsername = username.trim();
-    const normalizedPassword = password.trim();
-
-    if (!normalizedUsername) {
-      setError("Vui lòng nhập tên đăng nhập.");
-      return;
-    }
-
-    if (!normalizedPassword) {
-      setError("Vui lòng nhập mật khẩu.");
-      return;
-    }
-
+  async function onSubmit(values: LoginValues) {
+    setServerError("");
     try {
-      setSubmitting(true);
-      const data = await apiRequest<LoginResponse>("/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          username: normalizedUsername,
-          password: normalizedPassword,
-          expiresInMins: 30,
-        }),
-      });
-      setTokens(data.accessToken, data.refreshToken);
-      router.replace("/profile");
-    } catch {
-      setError("Tên đăng nhập hoặc mật khẩu không đúng.");
-    } finally {
-      setSubmitting(false);
+      const data = await apiRequest<{ user: AuthUser }>("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
+      setUser(data.user);
+      hydrateForUser(data.user.id);
+      router.replace(safeNext());
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) setServerError("Tên đăng nhập hoặc mật khẩu không đúng.");
+      else setServerError("Máy chủ hoặc mạng đang gặp lỗi. Vui lòng thử lại.");
     }
-  };
+  }
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-gray-100 px-4 py-10 text-gray-800">
       <section className="w-full max-w-md rounded-lg bg-white p-6 shadow">
         <h1 className="mb-2 text-2xl font-bold">Đăng nhập</h1>
         <p className="mb-6 text-sm text-gray-600">Đăng nhập để xem trang cá nhân.</p>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="username" className="mb-1 block text-sm font-medium">
-              Tên đăng nhập
-            </label>
-            <input
-              id="username"
-              name="username"
-              type="text"
-              autoComplete="username"
-              value={username}
-              onChange={(event) => {
-                setUsername(event.target.value);
-                setError("");
-              }}
-              className="w-full rounded border border-gray-300 px-3 py-2 outline-none focus:border-blue-500"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="password" className="mb-1 block text-sm font-medium">
-              Mật khẩu
-            </label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value);
-                setError("");
-              }}
-              className="w-full rounded border border-gray-300 px-3 py-2 outline-none focus:border-blue-500"
-            />
-          </div>
-
-          {error && (
-            <p aria-live="polite" className="text-sm text-red-600">
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded bg-blue-600 py-2 text-white hover:bg-blue-700"
-          >
-            {submitting ? "Đang đăng nhập..." : "Đăng nhập"}
-          </button>
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+          <div><label htmlFor="username" className="mb-1 block text-sm font-medium">Tên đăng nhập</label><input id="username" autoComplete="username" {...register("username")} className="w-full rounded border border-gray-300 px-3 py-2" />{errors.username && <p className="mt-1 text-sm text-red-600">{errors.username.message}</p>}</div>
+          <div><label htmlFor="password" className="mb-1 block text-sm font-medium">Mật khẩu</label><input id="password" type="password" autoComplete="current-password" {...register("password")} className="w-full rounded border border-gray-300 px-3 py-2" />{errors.password && <p className="mt-1 text-sm text-red-600">{errors.password.message}</p>}</div>
+          {serverError && <p role="alert" className="text-sm text-red-600">{serverError}</p>}
+          <button type="submit" disabled={isSubmitting} className="w-full rounded bg-blue-600 py-2 text-white disabled:cursor-not-allowed disabled:opacity-50">{isSubmitting ? "Đang đăng nhập..." : "Đăng nhập"}</button>
         </form>
+        <p className="mt-4 text-sm">Chưa có tài khoản? <Link href="/register" className="text-blue-600 hover:underline">Đăng ký</Link></p>
       </section>
     </main>
   );

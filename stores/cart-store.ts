@@ -1,5 +1,4 @@
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
 
 export interface CartItem {
   id: number;
@@ -10,16 +9,34 @@ export interface CartItem {
 
 interface CartState {
   items: CartItem[];
+  hydrated: boolean;
+  activeUserId: number | null;
+  hydrateForUser: (userId: number | null) => void;
+  reset: () => void;
   addItem: (item: Omit<CartItem, "quantity">) => void;
   increase: (id: number) => void;
   decrease: (id: number) => void;
   remove: (id: number) => void;
 }
 
-export const useCartStore = create<CartState>()(
-  persist(
-    (set) => ({
+const storageKey = (userId: number | null) => `dummyjson-cart-${userId ?? "guest"}`;
+
+export const useCartStore = create<CartState>((set) => ({
       items: [],
+      hydrated: false,
+      activeUserId: null,
+      hydrateForUser: (userId) => {
+        if (typeof window === "undefined") return;
+        const saved = window.localStorage.getItem(storageKey(userId));
+        let items: CartItem[] = [];
+        try {
+          items = saved ? (JSON.parse(saved) as CartItem[]) : [];
+        } catch {
+          items = [];
+        }
+        set({ items, activeUserId: userId, hydrated: true });
+      },
+      reset: () => set({ items: [], hydrated: true }),
       addItem: (item) => set((state) => {
         const existing = state.items.find((cartItem) => cartItem.id === item.id);
         if (existing) {
@@ -37,7 +54,10 @@ export const useCartStore = create<CartState>()(
           .filter((item) => item.quantity > 0),
       })),
       remove: (id) => set((state) => ({ items: state.items.filter((item) => item.id !== id) })),
-    }),
-    { name: "dummyjson-cart", storage: createJSONStorage(() => localStorage) },
-  ),
-);
+    }));
+
+useCartStore.subscribe((state) => {
+  if (typeof window !== "undefined" && state.hydrated) {
+    window.localStorage.setItem(storageKey(state.activeUserId), JSON.stringify(state.items));
+  }
+});

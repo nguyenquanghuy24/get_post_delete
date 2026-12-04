@@ -7,8 +7,16 @@ import { apiRequest } from "@/services/api";
 import Cart from "@/components/Cart";
 import ProductCard, { type Product } from "@/components/ProductCard";
 import { useCartStore } from "@/stores/cart-store";
+import { useAuthStore } from "@/stores/auth-store";
+import { toast } from "sonner";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
 
 const PAGE_SIZE = 6;
+const productFormSchema = z.object({ title: z.string().trim().min(1, "Vui lòng nhập tên sản phẩm."), price: z.coerce.number().positive("Giá phải lớn hơn 0.") });
+type ProductFormValues = z.infer<typeof productFormSchema>;
+type ProductFormInput = z.input<typeof productFormSchema>;
 
 interface ProductResponse {
   products: Product[];
@@ -36,12 +44,32 @@ export default function ProductsPage() {
 }
 
 function ProductsContent() {
-  const router = useRouter();
-  const pathname = usePathname();
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get("q") ?? "";
   const initialCategory = searchParams.get("category") ?? "";
   const initialPage = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
+
+  return (
+    <ProductsView
+      key={searchParams.toString()}
+      initialQuery={initialQuery}
+      initialCategory={initialCategory}
+      initialPage={initialPage}
+      currentQueryString={searchParams.toString()}
+    />
+  );
+}
+
+interface ProductsViewProps {
+  initialQuery: string;
+  initialCategory: string;
+  initialPage: number;
+  currentQueryString: string;
+}
+
+function ProductsView({ initialQuery, initialCategory, initialPage, currentQueryString }: ProductsViewProps) {
+  const router = useRouter();
+  const pathname = usePathname();
 
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
@@ -51,14 +79,13 @@ function ProductsContent() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [cartSavingId, setCartSavingId] = useState<number | null>(null);
-  const [title, setTitle] = useState("");
-  const [price, setPrice] = useState("");
+  const { register, handleSubmit, reset, formState: { errors: formErrors } } = useForm<ProductFormInput, unknown, ProductFormValues>({ resolver: zodResolver(productFormSchema) });
   const cart = useCartStore((state) => state.items);
   const addCartItem = useCartStore((state) => state.addItem);
   const increaseCartItem = useCartStore((state) => state.increase);
   const decreaseCartItem = useCartStore((state) => state.decrease);
   const removeCartItem = useCartStore((state) => state.remove);
-  const [notice, setNotice] = useState("");
+  const user = useAuthStore((state) => state.user);
   const [searchInput, setSearchInput] = useState(initialQuery);
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
   const [category, setCategory] = useState(initialCategory);
@@ -85,7 +112,7 @@ function ProductsContent() {
         if (requestError instanceof DOMException && requestError.name === "AbortError") return;
         setError("Không thể tải danh mục sản phẩm.");
       } finally {
-        setCategoriesLoading(false);
+        if (!controller.signal.aborted) setCategoriesLoading(false);
       }
     }
 
@@ -126,7 +153,7 @@ function ProductsContent() {
         setTotal(0);
         setError("Không thể tải danh sách sản phẩm.");
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
@@ -141,22 +168,15 @@ function ProductsContent() {
     if (page > 1) params.set("page", String(page));
 
     const nextQueryString = params.toString();
-    if (searchParams.toString() !== nextQueryString) {
+    if (currentQueryString !== nextQueryString) {
       router.replace(nextQueryString ? `${pathname}?${nextQueryString}` : pathname, { scroll: false });
     }
-  }, [category, debouncedQuery, page, pathname, router, searchParams]);
+  }, [category, currentQueryString, debouncedQuery, page, pathname, router]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timeoutId = window.setTimeout(() => setNotice(""), 3000);
-    return () => window.clearTimeout(timeoutId);
-  }, [notice]);
-
-  async function handleAddProduct(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const productTitle = title.trim();
-    const productPrice = Number(price);
-    if (!productTitle || !Number.isFinite(productPrice) || productPrice <= 0 || saving) return;
+  async function handleAddProduct(values: ProductFormValues) {
+    if (saving) return;
+    const productTitle = values.title.trim();
+    const productPrice = values.price;
 
     try {
       setSaving(true);
@@ -170,9 +190,8 @@ function ProductsContent() {
         { ...newProduct, id: Date.now(), isLocal: true, price: productPrice },
         ...previousProducts,
       ]);
-      setTitle("");
-      setPrice("");
-      setNotice(`Đã thêm sản phẩm "${productTitle}" thành công!`);
+      reset();
+      toast.success(`Đã thêm sản phẩm "${productTitle}" thành công!`);
     } catch {
       setError("Không thể thêm sản phẩm.");
     } finally {
@@ -186,16 +205,16 @@ function ProductsContent() {
     try {
       setCartSavingId(product.id);
       setError("");
-      if (!product.isLocal) {
+      if (!product.isLocal && user) {
         await apiRequest("/carts/add", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userId: 1, products: [{ id: product.id, quantity: 1 }] }),
+          body: JSON.stringify({ userId: user.id, products: [{ id: product.id, quantity: 1 }] }),
         });
       }
 
       addCartItem({ id: product.id, title: product.title, price: product.price });
-      setNotice(`Đã thêm "${product.title}" vào giỏ hàng!`);
+      toast.success(`Đã thêm "${product.title}" vào giỏ hàng!`);
     } catch {
       setError("Không thể thêm sản phẩm vào giỏ hàng");
     } finally {
@@ -213,7 +232,6 @@ function ProductsContent() {
           <Link href="/" className="text-sm text-blue-600 hover:underline">← Task 1 (Todo)</Link>
         </div>
 
-        {notice && <div className="rounded border border-green-400 bg-green-100 px-4 py-2 text-green-800">{notice}</div>}
         {error && <div className="rounded border border-red-300 bg-red-50 px-4 py-2 text-red-700">{error}<button onClick={() => window.location.reload()} className="ml-3 underline">Thử lại</button></div>}
 
         <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
@@ -255,9 +273,11 @@ function ProductsContent() {
 
             <div className="rounded-lg bg-white p-5 shadow">
               <h2 className="mb-3 text-lg font-bold">Thêm sản phẩm mới</h2>
-              <form onSubmit={handleAddProduct} className="space-y-3">
-                <input type="text" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Tên sản phẩm" className="w-full rounded border border-gray-300 px-3 py-2" />
-                <input type="number" min="0.01" step="0.01" value={price} onChange={(event) => setPrice(event.target.value)} placeholder="Giá tiền ($)" className="w-full rounded border border-gray-300 px-3 py-2" />
+              <form onSubmit={handleSubmit(handleAddProduct)} className="space-y-3" noValidate>
+                <input type="text" {...register("title")} placeholder="Tên sản phẩm" className="w-full rounded border border-gray-300 px-3 py-2" />
+                {formErrors.title && <p className="text-sm text-red-600">{formErrors.title.message}</p>}
+                <input type="number" min="0.01" step="0.01" {...register("price")} placeholder="Giá tiền ($)" className="w-full rounded border border-gray-300 px-3 py-2" />
+                {formErrors.price && <p className="text-sm text-red-600">{formErrors.price.message}</p>}
                 <button type="submit" disabled={saving} className="w-full rounded bg-blue-600 py-2 text-white hover:bg-blue-700 disabled:opacity-50">{saving ? "Đang lưu..." : "Thêm sản phẩm"}</button>
               </form>
             </div>

@@ -12,11 +12,38 @@ export class ApiError extends Error {
 }
 
 export async function apiRequest<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, options);
+  const url = path.startsWith("/api/") ? path : `${API_BASE_URL}${path}`;
+  const response = await fetch(url, {
+    ...options,
+    credentials: "include",
+  });
 
   if (!response.ok) {
     throw new ApiError(response.status);
   }
 
   return response.json() as Promise<T>;
+}
+
+let refreshPromise: Promise<boolean> | null = null;
+
+async function refreshSession() {
+  if (!refreshPromise) {
+    refreshPromise = fetch("/api/auth/refresh", { method: "POST", credentials: "include" })
+      .then((response) => response.ok)
+      .catch(() => false)
+      .finally(() => { refreshPromise = null; });
+  }
+  return refreshPromise;
+}
+
+export async function authRequest<T>(path: string, options?: RequestInit): Promise<T> {
+  try {
+    return await apiRequest<T>(path, options);
+  } catch (error) {
+    const cannotRefresh = ["/api/auth/login", "/api/auth/register", "/api/auth/refresh", "/api/auth/logout"].includes(path);
+    if (!(error instanceof ApiError) || error.status !== 401 || cannotRefresh) throw error;
+    if (!await refreshSession()) throw error;
+    return apiRequest<T>(path, options);
+  }
 }

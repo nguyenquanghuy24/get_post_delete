@@ -1,21 +1,25 @@
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
 
 interface AuthState {
-  accessToken: string | null;
-  refreshToken: string | null;
-  setTokens: (accessToken: string, refreshToken: string) => void;
+  user: AuthUser | null;
+  setUser: (user: AuthUser | null) => void;
   clearSession: () => void;
 }
 
-export const useAuthStore = create<AuthState>()(
-  persist(
-    (set) => ({
-      accessToken: null,
-      refreshToken: null,
-      setTokens: (accessToken, refreshToken) => set({ accessToken, refreshToken }),
-      clearSession: () => set({ accessToken: null, refreshToken: null }),
-    }),
-    { name: "dummyjson-auth", storage: createJSONStorage(() => localStorage) },
-  ),
-);
+export interface AuthUser {
+  id: number;
+  username: string;
+  email?: string;
+  firstName?: string;
+  lastName?: string;
+  fullName?: string;
+}
+
+// Auth tokens are intentionally not kept in client state or localStorage.
+// The server owns them in HttpOnly cookies; this store only exposes a reset hook
+// for components that need to clear their local user state.
+export const useAuthStore = create<AuthState>((set) => ({
+  user: null,
+  setUser: (user) => set({ user }),
+  clearSession: () => set({ user: null }),
+}));

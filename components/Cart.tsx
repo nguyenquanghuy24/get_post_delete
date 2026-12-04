@@ -1,6 +1,7 @@
 "use client";
 
 import { Minus, Plus, Trash2 } from "lucide-react";
+import { useSyncExternalStore } from "react";
 import type { CartItem } from "@/stores/cart-store";
 export type { CartItem } from "@/stores/cart-store";
 
@@ -11,16 +12,18 @@ interface CartProps {
 }
 
 export default function Cart({ items, onUpdateQuantity, onRemove }: CartProps) {
-  const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
-  const totalPrice = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const hydrated = useSyncExternalStore(() => () => undefined, () => true, () => false);
+  const visibleItems = hydrated ? items : [];
+  const totalQuantity = visibleItems.reduce((sum, item) => sum + item.quantity, 0);
+  const totalPrice = visibleItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
   return (
     <div className="rounded-lg bg-white p-5 shadow">
       <h2 className="mb-3 text-lg font-bold">Giỏ hàng ({totalQuantity})</h2>
-      {items.length === 0 ? <p className="text-sm text-gray-500">Chưa có sản phẩm nào.</p> : (
+      {visibleItems.length === 0 ? <p className="text-sm text-gray-500">Chưa có sản phẩm nào.</p> : (
         <div className="space-y-3">
           <ul className="divide-y text-sm">
-            {items.map((item) => (
+            {visibleItems.map((item) => (
               <li key={item.id} className="flex flex-col gap-2 py-3">
                 <div className="flex justify-between gap-2"><span>{item.title}</span><span>${(item.price * item.quantity).toFixed(2)}</span></div>
                 <div className="flex items-center gap-2">

@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiRequest } from "@/services/api";
 import TodoItem, { type Todo } from "@/components/TodoItem";
+import { useAuthStore } from "@/stores/auth-store";
+import { toast } from "sonner";
 
 interface TodoResponse {
   todos: Todo[];
@@ -20,7 +22,7 @@ export default function Home() {
   const [saving, setSaving] = useState(false);
   const [busyTodoId, setBusyTodoId] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const user = useAuthStore((state) => state.user);
   const [statusFilter, setStatusFilter] = useState<TodoFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -38,19 +40,13 @@ export default function Home() {
         if (requestError instanceof DOMException && requestError.name === "AbortError") return;
         setError("Không thể tải danh sách công việc");
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
     void loadTodos();
     return () => controller.abort();
   }, []);
-
-  useEffect(() => {
-    if (!notice) return;
-    const timeoutId = window.setTimeout(() => setNotice(""), 3000);
-    return () => window.clearTimeout(timeoutId);
-  }, [notice]);
 
   const handleRetry = () => window.location.reload();
 
@@ -62,17 +58,17 @@ export default function Home() {
     try {
       setSaving(true);
       setError("");
-      const data = await apiRequest<Todo>("/todos/add", {
+      const data = user ? await apiRequest<Todo>("/todos/add", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ todo: todoText, completed: false, userId: 1 }),
-      });
+        body: JSON.stringify({ todo: todoText, completed: false, userId: user.id }),
+      }) : { id: Date.now(), todo: todoText, completed: false, userId: 0 };
       setTodos((previousTodos) => [
         { ...data, id: Date.now(), isLocal: true, todo: todoText },
         ...previousTodos,
       ]);
       setNewTodo("");
-      setNotice("Đã thêm công việc thành công.");
+      toast.success("Đã thêm công việc thành công.");
     } catch {
       setError("Không thể thêm công việc");
     } finally {
@@ -134,7 +130,7 @@ export default function Home() {
       );
       setEditingId(null);
       setEditingText("");
-      setNotice("Đã sửa công việc thành công.");
+      toast.success("Đã sửa công việc thành công.");
     } catch {
       setError("Không thể lưu công việc.");
     } finally {
@@ -151,7 +147,7 @@ export default function Home() {
       setError("");
       if (!item.isLocal) await apiRequest(`/todos/${item.id}`, { method: "DELETE" });
       setTodos((previousTodos) => previousTodos.filter((todo) => todo.id !== item.id));
-      setNotice("Đã xóa công việc thành công.");
+      toast.success("Đã xóa công việc thành công.");
     } catch {
       setError("Không thể xóa công việc.");
     } finally {
@@ -229,12 +225,6 @@ export default function Home() {
           <div className="mb-4 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">
             <p>{error}</p>
             <button onClick={handleRetry} className="mt-2 font-semibold underline">Thử lại</button>
-          </div>
-        )}
-
-        {notice && (
-          <div role="status" aria-live="polite" className="mb-4 rounded border border-green-300 bg-green-50 p-3 text-sm text-green-700">
-            {notice}
           </div>
         )}
 
