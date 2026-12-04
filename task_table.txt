@@ -1,0 +1,45 @@
+Task mới: làm màn Quản lý bài viết dùng Mantine React Table
+
+Đợt này em tạo hẳn 1 repo Next.js mới đi, đừng gộp vào repo cũ đang cài HeroUI không lại xung đột CSS với Mantine.
+Nhớ để ý phiên bản nhé: mantine-react-table bản gốc hợp với React 18 + Mantine v7, còn nếu em tạo bằng React 19 thì dùng mantine-react-table-open cho đỡ dính lỗi cài gói. Cài xong nhớ import CSS của Mantine + MRT và bọc MantineProvider ở layout.
+
+Docs xem thêm:
+https://www.mantine-react-table.com/docs/examples/basic
+
+
+1. Data & API
+Em tự tạo file data/posts.json tầm 25-30 bài mẫu để test phân trang cho thật, rồi viết API route trong app/api/posts/ giống bài auth hôm trước:
+- Các trường của 1 bài viết: id, thumbnail, title, slug, summary, category (Tin tức / Đánh giá / Khuyến mãi), order, publishedAt, author, views, isActive.
+- Các API cần có:
+  + GET /api/posts (nhận q, status, category, page, pageSize -> trả items, total, page, pageSize)
+  + POST /api/posts (thêm mới)
+  + PUT /api/posts/[id] (sửa)
+  + PATCH /api/posts/[id]/status (bật/tắt trạng thái hoạt động)
+  + DELETE /api/posts/[id] (xóa 1 bài)
+  + POST /api/posts/bulk-delete (nhận { ids: number[] } để xóa nhiều)
+
+2. Phần giao diện bảng & lọc (làm xong phần này đẩy lên anh xem trước)
+- Phía trên bảng có:
+  + Nút Thêm mới, nút Xóa (Đã chọn) - chỉ bấm được khi có tick chọn hàng và hiện kèm số lượng đang chọn
+  + Ô tìm kiếm (có debounce), lọc theo Trạng thái (Tất cả / Hoạt động / Tạm ẩn), lọc theo Loại bài viết
+- Trong bảng Mantine React Table:
+  + Các cột: checkbox chọn dòng, Ảnh, Tiêu đề, Đường dẫn, Nội dung (cắt gọn 1-2 dòng cho đỡ vỡ bảng), Thứ tự, Ngày đăng, Người viết, Lượt xem, Trạng thái (dùng Switch Hoạt động), Thao tác (icon Sửa, Xóa, Xem)
+  + Ghim cột Thao tác sang bên phải khi kéo ngang
+  + Columns nhớ bọc useMemo
+  + Bật chọn nhiều dòng nhớ truyền getRowId={(row) => String(row.id)} kẻo qua trang khác bị xóa nhầm bài
+- Phân trang:
+  + Dùng manualPagination: true (phân trang từ API), cho đổi số hàng hiển thị 10 / 20 / 50
+  + Đổi tìm kiếm hoặc bộ lọc thì tự quay về trang 1
+  + Có đủ trạng thái loading (skeleton), bảng rỗng, báo lỗi + nút thử lại
+
+3. Phần Thêm / Sửa / Xóa trên bảng
+- Thêm mới: bấm nút mở Modal hoặc Drawer của Mantine, validate form bằng react-hook-form + zod, lưu xong thì đóng modal, reload bảng với hiện toast.
+- Sửa: bấm icon Sửa mở lại đúng modal đó đổ sẵn thông tin bài đang chọn. Chú ý reset form mỗi khi đổi bài kẻo mở bài mới vẫn dính data bài cũ.
+- Bật/tắt trạng thái: bấm Switch ngay trên hàng thì gọi API PATCH cập nhật luôn, khóa switch dòng đó lúc đang gọi, nếu lỗi thì trả lại trạng thái cũ rồi báo toast.
+- Xóa 1 bài & Xóa nhiều: dùng Modal xác nhận của Mantine, bỏ window.confirm đi nhé. Xóa xong nhớ reset lại danh sách đang tick chọn; với trường hợp trang cuối chỉ còn 1-2 bài mà xóa sạch thì tự lùi về trang trước cho bảng đỡ bị trống.
+
+4. Làm thêm nếu còn thời gian
+- Đồng bộ q, status, category, page, pageSize lên URL để F5 không bị mất.
+- Thêm nút Export CSV xuất các bài đang hiển thị hoặc đang tick chọn.
+
+Code xong nhớ tách gọn component/service, chạy tsc, lint với build không còn lỗi rồi nhắn anh xem nhé.
