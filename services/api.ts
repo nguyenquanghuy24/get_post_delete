@@ -29,7 +29,7 @@ let refreshPromise: Promise<boolean> | null = null;
 
 async function refreshSession() {
   if (!refreshPromise) {
-    refreshPromise = fetch("/api/auth/refresh", { method: "POST", credentials: "include" })
+    refreshPromise = fetch("/api/auth/refresh", { method: "GET", credentials: "include" })
       .then((response) => response.ok)
       .catch(() => false)
       .finally(() => { refreshPromise = null; });
